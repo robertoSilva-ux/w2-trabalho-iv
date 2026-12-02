@@ -1,0 +1,177 @@
+@base = http://localhost:3009
+
+# Senha: mínimo de 8 caracteres (Zod) e teto de 72 bytes (limite do bcrypt).
+
+### 1. Cadastrar (o código aparece no console ou chega por e-mail)
+POST {{base}}/users
+Content-Type: application/json
+{ "name": "Anai", "email": "anai@riogrande.ifrs.edu.br", "password": "senha-forte" }
+
+### 2. Verificar — troque pelo código recebido
+POST {{base}}/users/verify
+Content-Type: application/json
+{ "email": "anai@riogrande.ifrs.edu.br", "code": "343932" }
+
+### 3 — e-mail e senha -> 200 { challengeId, expiresIn: 60 }
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+{ "email": "anai@riogrande.ifrs.edu.br", "password": "senha-forte" }
+
+### 4 — usa o challengeId da resposta acima; cole o código do console da API
+### -> 200 { token, expiresIn: 1800 }
+# @name verify
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "{{login.response.body.$.challengeId}}", "code": "305046" }
+
+### 5 - Rota protegida — usa o token da etapa 2
+GET {{base}}/me
+Authorization: Bearer {{verify.response.body.$.token}}
+
+
+
+###----
+
+### 2. Listar usuários (verified: false)
+GET {{base}}/users
+
+
+
+
+
+### Erro: e-mail duplicado (409)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Ana", "email": "ana@ifrs.edu.br", "password": "senha-forte" }
+
+### Erro: e-mail inválido (400)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Bruno", "email": "bruno-sem-arroba", "password": "senha-forte" }
+
+### Erro: usuário inexistente (404)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "ninguem@ifrs.edu.br", "code": "123456" }
+
+### --- Aula 09: erros de FORMATO, barrados pelo Zod no adaptador HTTP ---
+
+### Zod: corpo vazio -> 400 com a lista de campos
+POST {{base}}/users
+Content-Type: application/json
+
+{}
+
+### Zod: tipos errados -> 400 apontando "name", "email" e "password"
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": 42, "email": "bruno-sem-arroba" }
+
+### Zod: senha curta -> 400 (mínimo de 8)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Ana", "email": "ana@ifrs.edu.br", "password": "1234567" }
+
+### Zod: código com formato errado -> 400 (nem chega no caso de uso)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "ana@ifrs.edu.br", "code": "12ab" }
+
+### Zod deixa passar, DOMÍNIO barra: nome com 1 letra -> 400 do InvalidUserDataError
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "A", "email": "a@ifrs.edu.br", "password": "senha-forte" }
+
+### Campo extra é descartado pelo Zod: o usuário continua verified: false
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Carla", "email": "carla@ifrs.edu.br", "password": "senha-forte", "verified": true }
+
+### --- Aula 09: CQRS — queries com filtro e paginação (query string validada pelo Zod) ---
+
+### Todos (página 1, 10 por página, ordem alfabética)
+GET {{base}}/users
+
+### Só os verificados
+GET {{base}}/users?verified=true
+
+### Não verificados, 1 por página, página 2
+GET {{base}}/users?verified=false&pageSize=1&page=2
+
+### Zod: query inválida -> 400 com os três campos
+GET {{base}}/users?verified=talvez&page=0&pageSize=999
+
+### --- Trabalho IV: login em duas etapas (2FA) ---
+### (REST Client: "Send Request" acima de cada bloco; o challengeId e o token são
+###  encadeados pelas respostas anteriores. O CÓDIGO de 6 dígitos só existe no
+###  console da API — copie de lá.)
+
+
+
+
+
+### Histórico de tentativas (lado da leitura do CQRS)
+GET {{base}}/auth/attempts?email=ana@ifrs.edu.br
+
+### Só as que falharam na etapa 1
+GET {{base}}/auth/attempts?email=ana@ifrs.edu.br&status=INVALID_CREDENTIALS
+
+### Paginado
+GET {{base}}/auth/attempts?page=1&pageSize=5
+
+### --- Erros esperados do 2FA ---
+
+### senha errada -> 401 "E-mail ou senha inválidos"
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ana@ifrs.edu.br", "password": "errada" }
+
+### e-mail inexistente -> 401 com o MESMO corpo
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ninguem@ifrs.edu.br", "password": "senha-forte" }
+
+### código com letras -> 400 (Zod, nem chega ao caso de uso)
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "qualquer", "code": "12ab" }
+
+### challengeId desconhecido -> 401 (mesmo corpo de "código errado")
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "nao-existe", "code": "123456" }
+
+### o mesmo código de novo -> 401 (uso único)
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "COLE-O-MESMO-CHALLENGEID", "code": "123456" }
+
+### 6ª tentativa errada no mesmo desafio -> 429 (faça a 1ª..5ª antes)
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "COLE-O-MESMO-CHALLENGEID", "code": "000000" }
+
+### pageSize acima do limite -> 400 (Zod)
+GET {{base}}/auth/attempts?pageSize=1000
+
+### status fora do enum do domínio -> 400 (Zod)
+GET {{base}}/auth/attempts?status=QUASE_ENTROU
+
+### --- Concorrência (fora do test.http) ---
+### npm run concorrencia  -> duas verificações simultâneas, só uma recebe token

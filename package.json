@@ -1,0 +1,35 @@
+{
+  "name": "webii-trabalho-iv-2fa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trabalho IV - Web II: login em duas etapas (2FA) em arquitetura hexagonal, com Zod, CQRS e Redis.",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "dev:watch": "tsx watch src/index.ts",
+    "test": "tsx --test test/*.test.ts",
+    "test:redis": "tsx --test test/auth.redis.test.ts",
+    "concorrencia": "tsx scripts/concorrencia.ts",
+    "redis:up": "docker compose up -d",
+    "redis:down": "docker compose down",
+    "redis:monitor": "docker compose exec redis redis-cli monitor",
+    "redis:cli": "docker compose exec redis redis-cli",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.1.0",
+    "nodemailer": "^10.0.16",
+    "redis": "^6.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.12",
+    "typescript": "^5.9.0"
+  }
+}

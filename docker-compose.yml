@@ -1,0 +1,26 @@
+# Redis do Trabalho IV — mesmo modelo da Aula 10.
+#
+#   docker compose up -d                          # sobe em segundo plano (localhost:6379)
+#   docker compose exec redis redis-cli monitor   # mostra, ao vivo, cada comando que a API manda
+#   docker compose exec redis redis-cli           # console: KEYS *, GET 2fa:..., TTL 2fa:...
+#   docker compose down                           # derruba
+#
+# Nesta máquina há Docker + Compose; os atalhos do projeto são
+#   npm run redis:up | redis:monitor | redis:cli | redis:down
+#
+# A API roda fora do container (`npm run dev`), como nas aulas anteriores.
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: trab4-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    # Sem persistência em disco: aqui o Redis guarda desafio (60 s) e sessão (30 min),
+    # os dois com TTL — não é fonte de verdade que precise sobreviver a um restart.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
