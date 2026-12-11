@@ -18,7 +18,8 @@ Material da disciplina (no repositório da disciplina): `aula09.md` (Zod), `cqrs
 ## Como rodar
 
 ```bash
-cd trabalho-iv
+git clone https://github.com/robertoSilva-ux/w2-trabalho-iv.git
+cd w2-trabalho-iv
 cp .env.example .env
 npm install
 npm run redis:up   # Redis em localhost:6379 (docker compose)
@@ -296,7 +297,7 @@ Utilizar o `challengeId` em vez do e-mail evita que duas *requests* simultâneas
 
 **4. Se o Redis cair, o login deve falhar fechado (ninguém entra) ou falhar aberto (entra sem o segundo fator)?**
 
-Diferente do exercício da Aula 10, onde o Redis era acelerador, neste app, se o Redis cair, ninguém entra sem 2FA.
+Neste app, se o Redis cair, ninguém entra sem 2FA: o login falha fechado. A diferença em relação ao exercício da Aula 10 está no papel que o Redis cumpre. Lá ele era acelerador — um cache do mesmo dado que também estava no banco —, então falhar aberto custava velocidade, não correção. Aqui o Redis não guarda uma cópia de nada: ele guarda o próprio desafio e a própria sessão. Sem ele não existe segundo fator para verificar nem sessão para emitir, e falhar aberto significaria aceitar o login só com a senha, que é exatamente o que o 2FA existe para impedir.
 
 **5. "O código tem 6 dígitos numéricos" é formato (Zod) ou regra de negócio (domínio)? E "o código expira em 60 segundos"? E "no máximo 5 tentativas"?**
 

@@ -1,7 +1,7 @@
 # Desenho técnico — 2FA com Redis sobre a Aula 09
 
-Documento de trabalho (rascunho). O README final — discussão obrigatória e diagrama — é texto do
-Roberto; aqui ficam só as decisões técnicas que sustentam aquele texto.
+As portas (e de que lado cada uma está), as chaves que o Redis guarda e o que ficou de fora. As
+respostas da discussão obrigatória e o diagrama de sequência estão no [`README.md`](../README.md).
 
 ## Portas (escrita × leitura)
 

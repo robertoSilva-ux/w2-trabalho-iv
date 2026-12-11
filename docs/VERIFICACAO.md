@@ -1,83 +1,78 @@
-# Verificação de fechamento — Trabalho IV
+# Verificação — Trabalho IV (2FA sobre a Aula 09)
 
-Conferência item a item contra `docs/BACKLOG.md` (R1–R27), com a prova de cada um. Executado em
-01/12/2026, com Docker + Redis locais e a API rodando.
+Confronto da entrega com os critérios de avaliação do enunciado, um por um, com a prova de cada um.
+Executado em **07/12/2026**, com Docker + Redis locais (container `trab4-redis`, estado `healthy`) e a
+API subindo por `npm run dev` quando o roteiro pede HTTP de verdade.
 
 ## Comandos executados e resultado
 
-| Comando                                                       | Resultado                                                     |
-| ------------------------------------------------------------- | ------------------------------------------------------------- |
-| `npm test`                                                    | **64 testes: 60 verdes, 4 pulados** (os de Redis, opt-in)     |
-| `REDIS_TEST_URL=redis://localhost:6379/15 npm run test:redis` | **4/4**                                                       |
-| `npx tsc -p tsconfig.json --noEmit`                           | sem erros                                                     |
-| `npx tsc --noEmit … scripts/*.ts`                             | sem erros (scripts fora do `tsconfig` de build)               |
-| `npm run concorrencia`                                        | `1 de 2 verificações receberam token`                         |
-| `npx tsx scripts/fumaca.ts` (API no ar)                       | **18/18 rotas** com o status esperado                         |
-| Fluxo HTTP completo com Redis real                            | 201 → 200 → 200 → 200 → 200 e histórico `CODE_SENT → SUCCESS` |
+| Comando | Resultado |
+| --- | --- |
+| `npm test` | **64 testes: 60 verdes, 4 pulados, 0 falhas** — os 4 pulados são os de Redis, opt-in |
+| `REDIS_TEST_URL=redis://localhost:6379/15 npm run test:redis` | **4/4 verdes** |
+| `npm run concorrencia` | `Resultado: 1 de 2 verificações receberam token.` |
+| `npx tsc -p tsconfig.json --noEmit` | sem erros |
+| `npm run build` | `dist/` gerado, sem erros |
 
-## Requisitos
+Os 4 testes pulados não são testes quebrados: eles batem num Redis real, e o `npm test` roda sem
+infraestrutura de propósito. Com o Redis no ar (`npm run redis:up`), são 64 verdes.
 
-### Cadastro e senha
+## Critérios de avaliação
 
-| id                                                               | Prova                                                                                            | Status |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------ |
-| R1 · `POST /users` com `password` no Zod (mín. 8, máx. 72 bytes) | `test/schemas.test.ts` ("senha: formato…"), fumaça `sem senha (Zod)` e `senha curta (Zod)` → 400 | ✅      |
-| R2 · hash bcrypt atrás de `PasswordHasher`                       | `test/senha.test.ts` (bcrypt) e `grep bcryptjs` só no adaptador; `test/imports.test.ts`          | ✅      |
-| R3 · senha nunca em resposta/log/query                           | `test/cadastro.test.ts` ("resposta do cadastro não devolve senha"), `test/security.test.ts`      | ✅      |
+| Critério do enunciado | Como se prova | Status |
+| --- | --- | --- |
+| **Testes passam**, incluindo a suíte da Aula 09 | `npm test`; `test/cadastro.test.ts` e `test/schemas.test.ts` seguem no mesmo comando | ✅ |
+| **Testável sem infraestrutura** | `test/helpers.ts` monta os adaptadores em memória, o `FakeClock` e um código fixo; 60 testes rodam sem Redis, sem rede e sem esperar 60 s | ✅ |
+| **Testes obrigatórios (7)** | tabela abaixo, T1–T7 | ✅ |
+| **Concorrência demonstrada** | `scripts/concorrencia.ts` contra o Redis real + `test/auth.redis.test.ts` | ✅ |
+| **Domínio isolado** | `test/imports.test.ts`: nada de `express`, `zod`, `redis`, `bcryptjs` ou `nodemailer` em `domain/` e `application/` | ✅ |
+| **CQRS respeitado** | portas separadas por lado — `SessionStore` × `SessionQueries`, `LoginAttemptRepository` × `LoginAttemptQueries`, `UserRepository` × `UserQueries`; commands não devolvem lista, queries não passam pelo domínio | ✅ |
+| **Segurança básica** | `test/security.test.ts` (3 testes): 500 genérico sem stack nem mensagem do Redis, código fora das respostas, histórico sem código/senha/hash | ✅ |
+| **Composition root único** | `src/index.ts` é o único que instancia o cliente do Redis e liga os adaptadores; `process.env` é lido em `src/config.ts` (validado com Zod) e consumido por `index.ts`; os adaptadores recebem a configuração pronta no construtor | ✅ |
+| **Registro de decisões** | `README.md` §"Discussão obrigatória" (as 6 respostas) e §"Fluxo completo" (`sequenceDiagram` em Mermaid); `docs/decisoes.md` com os 6 ADRs; `docs/DESIGN.md` com portas e chaves | ✅ |
 
-### Etapa 1 — `POST /auth/login`
+## Os 7 testes obrigatórios
 
-| id                                                                                           | Prova                                                                                   | Status |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ |
-| R4 · corpo `{email, password}` no Zod                                                        | `test/auth.http.test.ts` ("formato inválido"), fumaça `corpo vazio` → 400               | ✅      |
-| R5 · só usuário verificado entra                                                             | `test/login.test.ts` ("não verificado cai no mesmo erro")                               | ✅      |
-| R6 · código 6 dígitos + challengeId + Redis TTL 60 + notificação; `{challengeId, expiresIn}` | `test/login.test.ts` (T1), Redis real: `SET … EX 60`, `TTL` 60                          | ✅      |
-| R7 · mesma resposta para e-mail inexistente e senha errada                                   | `test/login.test.ts` (T2) e `test/auth.http.test.ts` (corpos idênticos)                 | ✅      |
-| R8 · porta de notificação (`sendLoginCode`) com console e Nodemailer                         | `src/application/ports/EmailSender.ts`, adaptadores; fumaça com `EMAIL_STRATEGY` padrão | ✅      |
+| Item do enunciado | Teste | Arquivo |
+| --- | --- | --- |
+| login correto envia o código e devolve `challengeId` | T1 | `test/login.test.ts` |
+| credenciais erradas e e-mail inexistente: **mesma** resposta | T2, e o mesmo por HTTP | `test/login.test.ts`, `test/auth.http.test.ts` |
+| código correto no prazo devolve token, e `GET /me` funciona com ele | T3 (duas partes) | `test/2fa.test.ts`, `test/me.test.ts` |
+| código usado depois de 60 s é rejeitado, com relógio falso | T4 | `test/2fa.test.ts` |
+| o mesmo código não funciona duas vezes | T5 | `test/2fa.test.ts` |
+| a 6ª tentativa errada é bloqueada | T6 | `test/2fa.test.ts` |
+| formato inválido volta `400` pelo Zod, sem chegar ao caso de uso | T7 (parte) | `test/schemas.test.ts`, `test/auth.http.test.ts` |
 
-### Etapa 2 — `POST /auth/2fa/verify`
+Complementos que não estavam na lista mínima: usuário não verificado cai no mesmo erro genérico
+(`login.test.ts`), e-mail normalizado por caixa, desafio novo a cada login, TTL restante preservado
+quando o código erra, e `GET /me` que não altera estado.
 
-| id                                                         | Prova                                                             | Status |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- | ------ |
-| R9 · `{challengeId, code}` com 6 dígitos no Zod            | `test/schemas.test.ts`, `test/auth.http.test.ts` (`12ab56` → 400) | ✅      |
-| R10 · uso único, consumo atômico (`GETDEL`)                | `test/2fa.test.ts` (T5), `test/auth.redis.test.ts` (corrida)      | ✅      |
-| R11 · 5 tentativas; 6ª → 429 e desafio invalidado (`INCR`) | `test/2fa.test.ts` (T6), Redis real: 5×401 e 6ª 429               | ✅      |
-| R12 · inexistente/expirado/já usado → 401 (mesmo corpo)    | `test/2fa.test.ts` ("challengeId desconhecido…"), fumaça          | ✅      |
-| R13 · sessão `session:<token>` TTL 1800                    | `test/2fa.test.ts` (T3), Redis real: `TTL` 1800                   | ✅      |
+## Atividades obrigatórias, 1 a 6
 
-### Leitura
+| # | Atividade | Onde está |
+| --- | --- | --- |
+| 1 | Senha no cadastro, hash atrás de porta | `adapters/http/schemas.ts` (mín. 8, teto de 72 bytes), `application/ports/PasswordHasher.ts`, `adapters/crypto/BcryptPasswordHasher.ts`, `domain/User.ts` |
+| 2 | `POST /auth/login` | `adapters/http/authRoutes.ts`, `application/commands/RequestLoginCode.ts`, `domain/LoginChallenge.ts` |
+| 3 | `POST /auth/2fa/verify`, uso único e 5 tentativas | `application/commands/VerifyLoginCode.ts`, `adapters/redis/RedisLoginChallenges.ts` (`GETDEL`, `INCR`), `adapters/memory/InMemoryLoginChallenges.ts` |
+| 4 | `GET /me` como query | `adapters/http/meRoutes.ts`, `application/queries/GetCurrentUser.ts`, `application/ports/SessionQueries.ts` |
+| 5 | `GET /auth/attempts` com filtro e paginação | `application/queries/ListLoginAttempts.ts`, `application/ports/LoginAttemptQueries.ts`, `adapters/memory/InMemoryLoginAttemptQueries.ts` |
+| 6 | Configuração validada | `src/config.ts` (Zod; `REDIS_URL`, `TWO_FACTOR_TTL_SECONDS`, `SESSION_TTL_SECONDS`, `MAX_CODE_ATTEMPTS`) |
 
-| id                                                                    | Prova                                                                  | Status |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------ |
-| R14 · `GET /me` com Bearer; 401/200; query sem domínio                | `test/me.test.ts` (4 testes HTTP), fumaça `sem token`/`token inválido` | ✅      |
-| R15 · `GET /auth/attempts` com Zod, `Page<T>`, histórico nos commands | `test/historico.test.ts` (6), `test/auth.http.test.ts` (T7 parte)      | ✅      |
+## Entrega
 
-### Configuração e arquitetura
-
-| id                                                                     | Prova                                                                                                                         | Status |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
-| R16 · config Zod com as 4 variáveis, fail fast citando a variável      | `test/config.test.ts` (5 testes) + `REDIS_URL=abc` → exit 1 (E0)                                                              | ✅      |
-| R17 · suíte da Aula 09 continua verde                                  | `npm test` inclui `cadastro.test.ts` e `schemas.test.ts` originais (fixtures com `password`, asserções mantidas)              | ✅      |
-| R18 · casos de uso testáveis sem infraestrutura                        | `test/helpers.ts` (memória + `FakeClock` + código fixo)                                                                       | ✅      |
-| R19 · os 7 testes obrigatórios                                         | T1–T2 em `login.test.ts`, T3–T6 em `2fa.test.ts`/`me.test.ts`, T7 em `schemas`/`auth.http`                                    | ✅      |
-| R20 · concorrência demonstrada com Redis real                          | `scripts/concorrencia.ts` + `test/auth.redis.test.ts`                                                                         | ✅      |
-| R21 · domínio e casos de uso isolados                                  | `test/imports.test.ts` (4 testes)                                                                                             | ✅      |
-| R22 · CQRS respeitado                                                  | portas separadas (`SessionStore` × `SessionQueries`, `LoginAttemptRepository` × `LoginAttemptQueries`); queries sem `domain/` | ✅      |
-| R23 · código e senha fora de resposta/histórico; erro interno genérico | `test/security.test.ts` (3 testes)                                                                                            | ✅      |
-| R24 · composition root único                                           | `test/imports.test.ts` (`process.env` só em `config.ts`/`index.ts`; `createClient` só no adaptador)                           | ✅      |
-
-### Entrega
-
-| id                                                                           | Prova                                                | Status                                  |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------- |
-| R25 · discussão (6 respostas) + diagrama Mermaid no README                   | `README.md` §Discussão obrigatória + §Fluxo completo | ✅                                       |
-| R26 · repositório com implementação, `docker-compose.yml`, testes e decisões | árvore local; `git status` abaixo                    | ✅ (commit pendente, decisão do Roberto) |
-
-## 
+| Item do enunciado | Estado |
+| --- | --- |
+| Implementação das atividades 1–6 | ✅ 49 arquivos em `src/`, ~1.900 linhas |
+| `docker-compose.yml` do Redis | ✅ `docker-compose.yml` na raiz, com os mesmos atalhos da Aula 10 (`npm run redis:up`) |
+| Suíte de testes atualizada | ✅ 13 arquivos, 64 testes (60 + 4 opt-in de Redis) |
+| Registro das decisões solicitadas | ✅ 6 respostas e o diagrama de sequência no `README.md`; ADRs em `docs/decisoes.md` |
 
 ## Limites conhecidos
 
-- O histórico de tentativas mora no `InMemoryDatabase`: reiniciar a API zera o histórico (o enunciado pede exatamente isso — não há Prisma neste trabalho).
-- Um `challengeId` inventado não gera registro no histórico (não há e-mail dono); decisão registrada em `docs/DESIGN.md`.
-- Falha fechado significa que uma queda do Redis derruba o login — de propósito (ADR-004).
-- O código fica em claro no Redis por 60 s; hashear o código é o passo de produção anotado em `docs/DESIGN.md`.
+- O histórico de tentativas mora no `InMemoryDatabase`: reiniciar a API zera o histórico. O enunciado
+  pede exatamente isso — não há Prisma neste trabalho.
+- Um `challengeId` inventado não gera registro no histórico, porque não há e-mail dono da tentativa.
+  Decisão registrada em `docs/DESIGN.md`.
+- Falhar fechado significa que uma queda do Redis derruba o login. É de propósito (ADR-004).
+- O código fica em claro no Redis por 60 segundos. Hashear o código é o passo de produção anotado em
+  `docs/DESIGN.md`.
