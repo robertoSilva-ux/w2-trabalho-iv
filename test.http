@@ -5,17 +5,20 @@
 ### 1. Cadastrar (o código aparece no console ou chega por e-mail)
 POST {{base}}/users
 Content-Type: application/json
+
 { "name": "Anai", "email": "anai@riogrande.ifrs.edu.br", "password": "senha-forte" }
 
 ### 2. Verificar — troque pelo código recebido
 POST {{base}}/users/verify
 Content-Type: application/json
+
 { "email": "anai@riogrande.ifrs.edu.br", "code": "343932" }
 
 ### 3 — e-mail e senha -> 200 { challengeId, expiresIn: 60 }
 # @name login
 POST {{base}}/auth/login
 Content-Type: application/json
+
 { "email": "anai@riogrande.ifrs.edu.br", "password": "senha-forte" }
 
 ### 4 — usa o challengeId da resposta acima; cole o código do console da API
@@ -112,13 +115,43 @@ GET {{base}}/users?verified=false&pageSize=1&page=2
 GET {{base}}/users?verified=talvez&page=0&pageSize=999
 
 ### --- Trabalho IV: login em duas etapas (2FA) ---
-### (REST Client: "Send Request" acima de cada bloco; o challengeId e o token são
-###  encadeados pelas respostas anteriores. O CÓDIGO de 6 dígitos só existe no
-###  console da API — copie de lá.)
+### "Send Request" acima de cada bloco. O CÓDIGO de 6 dígitos NÃO vem na resposta:
+### ele aparece no console onde a API está rodando (ConsoleEmailSender).
+### Copie cada código do console para a variável correspondente.
 
+@email4 = ana@ifrs.edu.br
+@senha4 = senha-forte
+@challenge4 = cole-o-challengeId-do-bloco-3
+@codigo4 = cole-o-codigo-do-console
+@token4 = cole-o-token-do-bloco-4
 
+### 1. Cadastro com senha -> 201 (a senha nunca volta na resposta)
+POST {{base}}/users
+Content-Type: application/json
 
+{ "name": "Ana", "email": "{{email4}}", "password": "{{senha4}}" }
 
+### 2. Verificação do cadastro -> 200 (código do console)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "{{email4}}", "code": "cole-o-codigo-do-console" }
+
+### 3. Primeira etapa do login -> 200 { challengeId, expiresIn: 60 }
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email4}}", "password": "{{senha4}}" }
+
+### 4. Segunda etapa -> 200 { token, expiresIn: 1800 } (código novo, do console)
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "{{challenge4}}", "code": "{{codigo4}}" }
+
+### 5. Rota protegida -> 200 { name, email }; sem token ou inválido -> 401
+GET {{base}}/me
+Authorization: Bearer {{token4}}
 
 ### Histórico de tentativas (lado da leitura do CQRS)
 GET {{base}}/auth/attempts?email=ana@ifrs.edu.br
